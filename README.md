@@ -1,364 +1,183 @@
 # fedora-replicate
 
-Move your Fedora Workstation (GNOME) setup to a new machine with one command.
+**Got a new computer? Make it feel like your old one.**
 
-`fedora-replicate` takes a snapshot of your current system and stores it in a
-git repo: packages, repositories, Flatpaks, GNOME extensions, every GNOME
-setting (theme, keyboard shortcuts, extension settings…), dotfiles, editor
-extensions, services and more. On a freshly installed Fedora, one command
-puts it all back.
+This free tool saves how your Fedora computer is set up, then sets up another
+Fedora computer the same way: your apps, wallpaper, theme, keyboard shortcuts
+and settings.
 
-```bash
-./update.sh --push    # old machine: snapshot everything into your repo
-./setup.sh            # new machine: restore it
-```
+You don't need to be a computer expert. You will copy and paste a few
+commands, and each one is explained.
 
-It's plain Bash with no dependencies beyond what Fedora ships, and it is
-**idempotent**: run `setup.sh` as many times as you like and it only changes
-what is missing or different.
+> [!IMPORTANT]
+> **This does not copy your personal files or passwords.** Copy your documents,
+> photos, videos and downloads to a USB drive or cloud storage yourself.
 
----
+## Before you start
 
-## Contents
+You need:
 
-- [Requirements](#requirements)
-- [Getting started](#getting-started)
-- [Moving to a new machine](#moving-to-a-new-machine)
-- [Keeping your snapshot up to date](#keeping-your-snapshot-up-to-date)
-- [What gets captured](#what-gets-captured)
-- [Customising](#customising)
-- [Privacy](#privacy)
-- [How it works](#how-it-works)
-- [Troubleshooting](#troubleshooting)
-- [Getting updates to the tool](#getting-updates-to-the-tool)
-- [Why Fedora only?](#why-fedora-only)
-- [Contributing](#contributing)
+- **Fedora Workstation 41 or newer** on both computers. To check, open
+  **Settings → System → About**.
+- **A free GitHub account.** This is where your saved setup is kept, in a
+  private space only you can see. [Sign up here](https://github.com/signup).
+- **An internet connection.**
 
----
+**New to the terminal?** It's an app where you type commands instead of
+clicking buttons.
 
-## Requirements
+- **Open it:** press the **Super** (Windows) key, type `terminal`, press **Enter**.
+- **Paste into it:** press **Ctrl + Shift + V**, then **Enter**.
+- **Typing your password:** nothing appears on screen as you type. That's
+  normal. Type it and press **Enter**.
 
-- **Fedora Workstation 41 or newer** with GNOME (uses DNF5). Built on Fedora 44 / GNOME 50.
-- A GNOME desktop session (needed to read and write GNOME settings).
-- Not supported: other distros, and atomic Fedora (Silverblue, Kinoite, Bazzite…)
-  because it installs packages with `rpm-ostree`. Both scripts check this and
-  stop with a clear message instead of failing halfway.
-- A normal user with `sudo` rights. Don't run the scripts as root.
-- A **private** git repo to hold your snapshot (GitHub, GitLab, anywhere).
+Paste one box at a time, and wait for each to finish before the next.
 
----
+## Part 1: Save your old computer
 
-## Getting started
+This part doesn't change your apps or settings. It only makes a copy of them.
 
-Your snapshot contains personal information (see [Privacy](#privacy)), so it
-must live in **your own private repository**, never in a fork of this public
-one. You do this setup once.
-
-### 1. Clone the tool on your current machine
+**1. Install two small helper programs.**
 
 ```bash
-git clone https://github.com/ibmbt/fedora-replicate.git ~/dotfiles
-cd ~/dotfiles
-git remote rename origin upstream     # keep a link to this repo for tool updates
+sudo dnf install -y git gh
 ```
 
-### 2. Create your private repo and point `origin` at it
-
-With the GitHub CLI:
+**2. Sign in to GitHub.**
 
 ```bash
-gh repo create my-dotfiles --private --source . --remote origin
+gh auth login --hostname github.com --git-protocol https --web
 ```
 
-Or create an **empty private** repo on the GitHub website, then:
+If it asks a yes/no question, press **Enter**. It then shows a short code.
+Copy it, press **Enter**, and paste the code into the web page that opens.
+
+**3. Tell git who you are.** Put your own name and email between the quotes.
 
 ```bash
-git remote add origin https://github.com/<you>/my-dotfiles.git
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
 ```
 
-### 3. Choose what to track (optional, you can do this later)
-
-- `dotfiles.txt`: config files and folders to carry over (shell, editor, terminal…)
-- `state/dnf-remove.txt`: default Fedora packages you always uninstall
-- `lib/extras.sh`: software you install with curl scripts or tarballs
-
-See [Customising](#customising).
-
-### 4. Take your first snapshot
+**4. Download this tool.**
 
 ```bash
-./update.sh            # captures everything into state/ and configs/
-git diff --stat        # look at what was captured
-./update.sh --push     # commit and push to your private repo
+git clone --origin upstream https://github.com/ibmbt/fedora-replicate.git ~/my-fedora
 ```
 
-That's it. Your machine is now backed up as a repo.
-
-`--push` always pushes to `origin` (your private repo), never to `upstream`,
-and refuses if GitHub reports `origin` as public.
-
----
-
-## Moving to a new machine
-
-1. **On the old machine**, take a final snapshot:
-
-   ```bash
-   cd ~/dotfiles && ./update.sh --push
-   ```
-
-2. **On the new machine**, install Fedora Workstation, log in to GNOME,
-   open a terminal and run:
-
-   ```bash
-   sudo dnf install -y git gh
-   gh auth login                          # or set up an SSH key for GitHub
-   git clone https://github.com/<you>/my-dotfiles.git ~/dotfiles
-   cd ~/dotfiles
-   ./setup.sh
-   ```
-
-   It asks for your `sudo` password once at the start. A full restore
-   downloads a lot, so expect it to take a while.
-
-3. **Log out and back in** (or reboot). New GNOME extensions, group
-   membership and your login shell only take effect in a new session.
-
-If any step fails, the rest still run and you get a summary at the end. Fix
-the cause (often just a flaky network) and run `./setup.sh` again.
-
----
-
-## Keeping your snapshot up to date
-
-Run `update.sh` whenever you've changed something you'd want on a new
-machine: installed an app, tweaked a shortcut, edited a config.
+**5. Create your private space on GitHub.**
 
 ```bash
-./update.sh --push         # everything
-./update.sh dconf          # only GNOME settings
-./update.sh dnf flatpak    # only packages
+cd ~/my-fedora
+gh repo create my-fedora --private --source . --remote origin
 ```
 
-Both scripts take step names, so you can run just part of the work:
+**6. Save your setup.**
 
-| Script | Steps |
+```bash
+./update.sh --push
+```
+
+✅ **It worked if you see** `Committed and pushed to origin.`
+
+To double-check, open your saved setup in the browser:
+
+```bash
+gh repo view my-fedora --web
+```
+
+You should see **my-fedora**, marked **Private**. Keep it private, because it
+contains details about you and your computer.
+
+> [!WARNING]
+> **Erasing or giving away your old computer?** First make sure you see
+> **my-fedora** on GitHub and have copied your personal files somewhere safe.
+
+## Part 2: Set up your new computer
+
+Install Fedora Workstation and log in as usual. Then open the terminal.
+
+**1. Install the helper programs.**
+
+```bash
+sudo dnf install -y git gh
+```
+
+**2. Sign in to the same GitHub account.**
+
+```bash
+gh auth login --hostname github.com --git-protocol https --web
+```
+
+**3. Download your saved setup.**
+
+```bash
+gh repo clone my-fedora ~/my-fedora
+```
+
+**4. Start the setup.**
+
+```bash
+cd ~/my-fedora
+./setup.sh
+```
+
+Enter your computer password when asked. Your apps are being downloaded, so
+this can take a while. Lots of text will scroll past, and that's normal.
+
+**5. Restart your computer.**
+
+✅ **You're done!** Your apps and settings should be there. You'll still need to
+sign in to your apps and websites again. A few apps may need installing by hand,
+such as ones you originally downloaded from a website.
+
+## Changed something later?
+
+If you install a new app or change a setting, save again on that computer:
+
+```bash
+cd ~/my-fedora
+./update.sh --push
+```
+
+## Something went wrong?
+
+**Don't panic.** You can safely run the same command again, and it carries on
+with whatever is missing.
+
+| What you see | What to do |
 |---|---|
-| `update.sh` | `repos dnf flatpak extensions dconf dotfiles editors services system` |
-| `setup.sh` | `prereqs repos dnf flatpak extras dotfiles extensions dconf editors services system` |
+| `Finished with failures` | Check your internet, then run `./setup.sh` again. |
+| `No such file or directory` | Run `cd ~/my-fedora` first, then try again. |
+| `Commit or push failed` | Repeat steps 2 and 3 of Part 1. Then run `git add -A`, `git commit -m "save"` and `git push -u origin HEAD`. |
+| `Only Fedora is supported` | This tool can't be used on this computer. It only works on Fedora. |
+| `Install these local RPMs by hand` | You installed these apps from a downloaded file. Download them again from their websites. |
+| Settings or extensions look the same | Restart your computer. |
 
-`./setup.sh --list` prints the steps, and `--help` shows usage for either script.
+Still stuck? [Ask for help here](https://github.com/ibmbt/fedora-replicate/issues/new).
+Describe what you were doing and paste the message you saw, but remove
+anything private first. No question is too basic.
 
----
+## Common questions
 
-## What gets captured
+**Will it delete my files?**
+No personal files are deleted. If it needs to replace a settings file, it keeps
+the old one next to it, with `.bak-dotfiles` added to the name.
 
-| What | Captured into | How it is restored |
-|---|---|---|
-| DNF configuration | `state/dnf.conf` | copied to `/etc/dnf/dnf.conf` |
-| Third-party repos (VS Code, Docker, COPRs, …) | `state/yum.repos.d/` | copied to `/etc/yum.repos.d/` |
-| RPM Fusion | *always* | free + nonfree release packages installed |
-| Which repos are enabled | `state/dnf-repos-enabled.txt` | repos that ship disabled (e.g. Google Chrome) are re-enabled |
-| Packages you installed | `state/dnf-packages.txt` | only the missing ones are installed |
-| Packages you don't want | `state/dnf-remove.txt` *(you edit this)* | removed |
-| Packages from local `.rpm` files | `state/dnf-local-rpms.txt` | **listed only**, since they can't be re-downloaded |
-| Flatpak apps | `state/flatpak-apps.txt` | installed from Flathub (system or user, as before) |
-| GNOME extensions | `state/gnome-extensions.txt` | downloaded from extensions.gnome.org for the new machine's GNOME version |
-| All GNOME / dconf settings | `state/dconf.ini` | loaded with `dconf load` |
-| Dotfiles listed in `dotfiles.txt` | `configs/` (mirrors `~`) | copied into `~`, and existing files are backed up first |
-| Wallpaper and lock-screen image | `configs/.local/share/backgrounds/` | restored with the dotfiles, and settings point at it |
-| VS Code / Cursor extensions | `state/vscode-extensions.txt`, `state/cursor-extensions.txt` | only the missing ones are installed |
-| Services you enabled | `state/services-system.txt`, `state/services-user.txt` | `systemctl enable --now` |
-| Login shell, timezone, extra groups | `state/system.conf` | `usermod`, `timedatectl` |
-| curl/tarball installs | `lib/extras.sh` *(you edit this)* | each runs only if the tool is missing |
+**Will it change the new computer's settings?**
+Yes, that's its job. It also installs Fedora updates. It's best used on a
+freshly installed computer, because desktop settings you've already changed
+there, such as the theme and shortcuts, are replaced.
 
-**Not covered.** Do these by hand:
+**Can other people see my setup?**
+Not while **my-fedora** is private, unless you invite them.
 
-- SSH and GPG keys, passwords, browser profiles
-- Signing in to accounts (GNOME Online Accounts, `gh auth login`, Tailscale, …)
-- Your personal files (`~/Documents`, `~/Pictures`, …). Use a real backup tool for these.
-- Anything listed in `state/dnf-local-rpms.txt`
+**Does it work on Windows, Mac or Ubuntu?**
+No, only on Fedora Workstation. Silverblue, Kinoite and Bazzite don't work either.
 
----
+## Want more control?
 
-## Customising
+The [advanced guide](docs/ADVANCED.md) covers everything that is saved, how to
+choose what to include, how it works, and how to contribute.
 
-### Track more config files: `dotfiles.txt`
-
-One path per line, relative to your home folder. It can be a file or a whole
-folder.
-
-```text
-.zshrc
-.config/nvim
-.config/Code/User/settings.json
-```
-
-Then run `./update.sh dotfiles`. Folders are mirrored exactly: a file you
-delete locally is also deleted from the snapshot on the next update.
-
-On restore, any file that would be overwritten and is different is saved
-first as `<file>.bak-dotfiles`, so nothing on the new machine is lost
-silently.
-
-### Remove default packages: `state/dnf-remove.txt`
-
-```text
-libreoffice*
-rhythmbox
-```
-
-### Install things that aren't packages: `lib/extras.sh`
-
-Write a function named `extra_<name>` and add `<name>` to `EXTRAS`. Return
-early if the tool already exists, so re-runs don't reinstall it:
-
-```bash
-EXTRAS="starship mytool"
-
-extra_mytool() {
-    have mytool && return 0
-    curl -fsSL https://example.com/install.sh | sh
-}
-```
-
-The file ships with examples for Starship, JetBrains Toolbox and Ollama.
-
-### Skip GNOME settings you don't want: `dconf-ignore.txt`
-
-Each line is a regular expression. It is matched against `section/` for a
-whole section, or `section/key` for a single setting:
-
-```text
-^org/gnome/shell/extensions/some-extension/    # a whole section
-/window-size$                                  # one key, in any section
-```
-
-The defaults already skip history, window sizes, Wi-Fi details, your
-auto-detected location and similar machine-specific noise.
-
----
-
-## Privacy
-
-Your snapshot is personal. Depending on what you track, it can include:
-
-- the list of every app and package you use
-- your keyboard shortcuts, recent settings, weather and world-clock locations
-- your git name and email (from `.gitconfig`) and anything else in your dotfiles
-
-So:
-
-- **Keep your snapshot repo private.** `update.sh --push` refuses to push
-  if the GitHub CLI reports that `origin` is public.
-- **Never track secrets** in `dotfiles.txt`: SSH keys, `~/.config/gh/hosts.yml`,
-  API tokens, `.env` files.
-- Run `git diff` before pushing. `update.sh` shows you which files changed.
-- If you contribute to this public repo, do it from a separate clone of the
-  tool, not from your snapshot repo. See [Contributing](#contributing).
-
----
-
-## How it works
-
-```
-your-private-repo/
-├── setup.sh            # restore (run on the new machine)
-├── update.sh           # capture (run on the old machine)
-├── lib/
-│   ├── common.sh       # shared helpers
-│   └── extras.sh       # your non-package installs
-├── dotfiles.txt        # which home files to track
-├── dconf-ignore.txt    # which GNOME settings to skip
-├── state/              # captured by update.sh (+ dnf-remove.txt you edit)
-└── configs/            # copies of your dotfiles, laid out like ~
-```
-
-Some design decisions:
-
-- **It captures what you chose, not everything.** Packages come from
-  `dnf repoquery --userinstalled`, which leaves out dependencies. Services are
-  the ones you enabled even though Fedora's preset has them off. Kernel and
-  live-installer packages are skipped.
-- **Restores are idempotent.** Every step compares the snapshot with the
-  machine first. Dotfiles are compared by content (`rsync --checksum`), so a
-  fresh clone doesn't rewrite identical files.
-- **Settings work for any username.** Your home path is stored as `@HOME@`
-  and replaced with the new machine's home folder.
-- **Locked settings are skipped.** Fedora locks a few settings system-wide
-  (for example login-screen options managed by authselect). `dconf load`
-  rejects the *entire* file if it contains even one locked key, so `setup.sh`
-  removes locked keys first.
-- **Failures don't stop the run.** Each step runs independently, and you get
-  a summary of anything that failed at the end.
-
----
-
-## Troubleshooting
-
-**`dconf: No desktop session bus`**
-Run `setup.sh` from a terminal inside your GNOME session, not over SSH or
-from a TTY.
-
-**`<extension>: no version for GNOME NN on extensions.gnome.org`**
-The extension hasn't been updated for your GNOME version yet. Try again
-later, or install it manually. Its settings are already restored and apply
-once it's installed.
-
-**A package fails to install**
-`setup.sh` skips packages that no longer exist in the repos and carries on.
-Check the output for the name. It may have been renamed or dropped from Fedora.
-
-**My extensions or shortcuts didn't change after `setup.sh`**
-Log out and back in. GNOME on Wayland can't reload the shell in a running
-session.
-
-**I want to restore only some of it**
-Pass step names: `./setup.sh dconf dotfiles`.
-
-**The snapshot is from an older Fedora release**
-That's fine. `setup.sh` warns about the version difference, then skips any
-package that was renamed or dropped and carries on.
-
-**I want to see what a restore would change in my home folder first**
-`rsync -a --checksum --dry-run --itemize-changes configs/ ~/`
-
----
-
-## Getting updates to the tool
-
-If you set up your repo as described in [Getting started](#getting-started),
-`upstream` points at this repo. To pull in new features and fixes:
-
-```bash
-git pull upstream main
-```
-
-Your snapshot (`state/`, `configs/`) never conflicts with tool updates. If
-you edited `dotfiles.txt`, `dconf-ignore.txt` or `lib/extras.sh` and the
-tool changed the same lines, git asks you to resolve the conflict. Keep
-your own entries.
-
----
-
-## Why Fedora only?
-
-Restoring packages correctly depends on the package manager. `dnf`, `apt`,
-`pacman` and `zypper` each handle repos, signing keys and "packages I
-installed" differently, and package names differ between distros, so a
-Fedora snapshot can never restore packages on Ubuntu anyway. Supporting one
-distro properly beats supporting five half-tested ones.
-
-## Contributing
-
-Bug reports and pull requests are welcome. To keep your personal data out
-of pull requests:
-
-1. Fork this repo and clone **the fork** (not your snapshot repo).
-2. Make your change and keep the scripts passing `shellcheck -x setup.sh update.sh lib/*.sh`.
-3. If you can, test on a fresh Fedora VM (GNOME Boxes works well): run
-   `./update.sh` on one machine and `./setup.sh` on the other.
-
-## License
-
-[MIT](LICENSE)
+Free to use under the [MIT License](LICENSE).
